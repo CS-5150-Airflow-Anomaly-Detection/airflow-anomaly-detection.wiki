@@ -1,5 +1,3 @@
-
-
 # System Design
 
 ## Requirements
@@ -49,6 +47,18 @@ sequenceDiagram
 
 ## Class Diagrams
 TODO: make these
+
+# Code Summary
+
+| **File** | **Component** | **Description** |
+| --- | --- | --- |
+| `task-sdk/src/airflow/sdk/definitions/anomaly_detection.py` | Task-SDK | Contains class definition for AnomalyDetector, as well as anomaly detection algorithms and evaluation logic. |
+| `airflow-core/src/airflow/models/task_instance_anomaly.py` | Backend | DESCRIPTION |
+| `airflow-core/src/airflow/api_fastapi/core_api/routes/public/task_instance_anomaly.py` | Backend |DESCRIPTION |
+| `airflow-core/src/airflow/api_fastapi/core_api/datamodels/task_instance_anomaly.py` | Backend |DESCRIPTION |
+
+TODO: @Oceana include the primary UI files changed.
+TODO: @David add descriptions for backend files.
 
 ## Task SDK
 

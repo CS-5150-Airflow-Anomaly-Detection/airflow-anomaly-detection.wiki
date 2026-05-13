@@ -5,44 +5,61 @@
 TODO: Add these
 
 ## Sequence Diagram
-TODO: update to match current schema
+
+* [ ] TODO: update to match current schema
+
 ```mermaid
 sequenceDiagram
-    participant TI as Scheduler
-    participant AS as AnomalyService
-    participant DB as Metadata DB
-    participant UI as Webserver
-    activate TI
-    Note over TI: On Success Callback
+    autonumber
 
-    alt anomaly detection enabled
-        TI-)+AS: AnomalyDetector.__call__(task_instance)
+    participant Worker as Task worker<br/>(Task SDK runner)
+    participant AD as AnomalyDetector<br/>(on_success_callback)
+    participant TI as Runtime TI<br/>(context["ti"])
+    participant SUP as Supervisor<br/>(SUPERVISOR_COMMS)
+    participant ExecAPI as Execution API<br/>PUT .../task-instances/{id}/anomaly
+    participant DB as Metadata DB<br/>task_instance_anomaly
+    participant CoreAPI as Core REST API<br/>GET /task_instance_anomaly
+    participant UI as Airflow UI
 
-        AS->>+DB: get_historical_runs(task_id)
-        DB-->>-AS: historical_data
+    Note over Worker,AD: Runs only if the task defines<br/>AnomalyDetector as on_success_callback<br/>and the TI finishes successfully.
 
-        AS->>AS: compute_anomaly()
+    Worker->>AD: __call__(context)
 
-        alt anomaly detected
-            AS->>+DB: store_anomaly(task_instance_id, result)
-            DB-->>-AS: ok
-            deactivate AS
-        else no anomaly
-            AS->>AS: no-op
+    AD->>TI: read dag_id, run_id, task_id,<br/>map_index, try_number, start_date, end_date
+
+    alt missing ti or incomplete timing
+        AD-->>Worker: skip (log)
+    else enough context
+        AD->>AD: current_duration = end_date - start_date
+        AD->>TI: _get_historical_runtimes()<br/>(get_previous_ti SUCCESS, same map_index)
+        TI-->>AD: prior durations[]
+
+        AD->>AD: runtimes = historical + [current_duration]
+
+        alt len(runtimes) < min_runs
+            AD-->>Worker: skip insufficient history
+        else
+            AD->>AD: result = algorithm(runtimes)<br/>e.g. ThresholdAnomaly, AlwaysAnomaly -> AnomalyResult
+
+            alt supervisor comms unavailable
+                AD-->>Worker: skip emit
+            else
+                AD->>SUP: send(RecordTaskAnomaly(...))
+                SUP->>ExecAPI: record_anomaly(ti_id, payload)
+                ExecAPI->>DB: record_task_instance_anomaly(session, ti, ...)
+                DB-->>ExecAPI: upsert TaskInstanceAnomaly row
+                ExecAPI-->>SUP: 201 Created
+                SUP-->>AD: ack
+            end
         end
-    else detection disabled
-        TI->>TI: continue normal execution
     end
 
-    Note over UI: Later during UI rendering
-    activate UI
+    Note over CoreAPI,UI: Later: dashboards / Dag views
 
-    UI->>+DB: get_anomaly(task_instance_id)
-    DB-->>-UI: anomaly_status
-
-    UI->>UI: render_indicator()
-    deactivate UI
-    deactivate TI
+    UI->>CoreAPI: GET /task_instance_anomaly?dag_id=...
+    CoreAPI->>DB: SELECT TaskInstanceAnomaly ...
+    DB-->>CoreAPI: rows
+    CoreAPI-->>UI: TaskInstanceAnomalyCollectionResponse
 ```
 
 ## Class Diagrams

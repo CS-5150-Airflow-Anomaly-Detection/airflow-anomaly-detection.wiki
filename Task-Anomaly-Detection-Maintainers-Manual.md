@@ -50,6 +50,10 @@ sequenceDiagram
 ## Class Diagrams
 TODO: make these
 
+## Persistence & Migrations
+
+# Final UI Designs
+
 # Testing
 TODO: describe this
 

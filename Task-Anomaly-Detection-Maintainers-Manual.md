@@ -232,6 +232,11 @@ Since this is a coverage issue, it could be helpful to look at the test coverage
 
 <img src="https://github.com/user-attachments/assets/ef48b0c8-f2ba-4e9b-b2c4-dab599e44f10" alt="drawing" width="500"/>
 
+Unzipping the downloaded archive, then navigating to the included `index.html` shows the top-level summary of the coverage, where you can navigate to each file and see what specific lines and branches are covered by tests.
+
+<img width="500" alt="image" src="https://github.com/user-attachments/assets/620a7db7-de5e-4240-a85f-b4f0ee52c704" />
+
+
 
 # 5. Deployment
 TODO: describe this

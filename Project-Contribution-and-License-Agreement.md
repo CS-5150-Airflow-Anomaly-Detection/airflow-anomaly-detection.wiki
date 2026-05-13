@@ -23,6 +23,6 @@ By signing below, each contributor affirms that they understand and agree to the
 | Ethan Russell | ecr84@cornell.edu | 5/8/2026 |
 | Yixuan Yang | yy2445@cornell.edu | 5/10/2026 |
 | Alexander Joos | aaj46@cornell.edu| 5/12/2026|
-| __________________________ | __________________________ | __________________ |
+| David Wang | dw642@cornell.edu | 5/13/2026 |
 
 ---

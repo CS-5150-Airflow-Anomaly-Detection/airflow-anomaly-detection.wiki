@@ -1,4 +1,4 @@
-# 1 System Design
+# 1. System Design
 
 ## 1.1 Requirements
 
@@ -151,7 +151,7 @@ classDiagram
     note for TaskInstanceAnomaly "Table task_instance_anomaly. Unique on dag_id, run_id, task_id, map_index, try_number."
 ```
 
-# 2 Code Summary
+# 2. Code Summary
 
 | **File** | **Component** | **Description** |
 | --- | --- | --- |
@@ -159,6 +159,12 @@ classDiagram
 | `airflow-core/src/airflow/models/task_instance_anomaly.py` | Backend | DESCRIPTION |
 | `airflow-core/src/airflow/api_fastapi/core_api/routes/public/task_instance_anomaly.py` | Backend |DESCRIPTION |
 | `airflow-core/src/airflow/api_fastapi/core_api/datamodels/task_instance_anomaly.py` | Backend |DESCRIPTION |
+| `airflow-core/src/airflow/example_dags/example_anomaly_detection.py` | Example Dag | simple detector with user-inputted runtimes |
+| `airflow-core/src/airflow/example_dags/example_multiple_anomaly_detectors.py` | Example Dag | multiple tasks with different detectors for more rigorous testing |
+| `‎.github/workflows/ci-anomaly.yml` | Continuous Integration | CI workflow for anomaly detection feature, including prek, backend, task-sdk, and frontend tests |
+| `.github/anomaly-ci/` | Continuous Integration | Folder containing utilities used by the `ci-anomaly.yml` workflow |
+
+
 
 TODO: @Oceana include the primary UI files changed.
 TODO: @David add descriptions for backend files.
@@ -169,13 +175,66 @@ TODO: @David add descriptions for backend files.
 
 ### 2.2.1 Persistence & Migrations
 
-# 3 Final UI Designs
+# 3. Final UI Designs
 
-# 4 Testing
+# 4. Testing
+
+## 4.1 Testing Overview
+The team has a test plan that includes several components. Testing a feature for a complex system like Apache Airflow requires careful thought, and testing at multiple levels.  The team has included example dag files for manual end-to-end testing, which developers can run through the UI or the command line interface.  The next layer is a continuous integration workflow, which gets run for any pull request merging into the `anomaly-dev` branch.  The workflow runs static analysis checks via `Prek`, as well as executing test suites for UI, backend, and task-sdk software components.  The automated tests calculate the code that gets executed by the tests, and compares line and branch coverage against thresholds, listed below:
+
+Component | Line | Branch | Reason
+-- | -- | -- | --
+Task SDK | 90% | 90% | Deterministic library code with few integrations; contains core algorithm logic, which should be thoroughly tested
+Backend | 80% | 60% | Backend logic has more conditionals / edge cases, making branch coverage harder; still feasible to keep line coverage high for this focused feature
+Frontend | 70% | 50% | UI coverage is noisier, aiming for meaningful interaction coverage rather than chasing a high percent branch coverage.
+
+As new anomaly-related features get developed, tests should be developed to keep the tests coverage passing the thresholds.
+
+Testing for airflow anomaly detection includes:
+
+* Manual end-to-end testing with the following dagfiles: 
+  * `airflow-core/src/airflow/example_dags/example_anomaly_detection.py` - simple detector with user-inputted runtimes.
+  * `airflow-core/src/airflow/example_dags/example_multiple_anomaly_detectors.py` - multiple tasks with different detectors for more rigorous testing.
+* Continuous Integration workflow, located in `.github/workflows/ci-anomaly.yml`.
+* Automated testing scripts, located in:
+  * `task-sdk/tests/task_sdk/definitions/test_anomaly_detection.py`: Pytest coverage for Task SDK anomaly **algorithms** (`AlwaysAnomaly`, `ThresholdAnomaly`, etc.) and `AnomalyResult` behavior on synthetic runtime lists.
+  * `airflow-core/tests/unit/api_fastapi/core_api/routes/public/test_task_instance_anomaly.py`: Pytest API tests for **`GET /task_instance_anomaly`** (empty list, filters by `dag_id` / `task_id` / `run_id`) using `TaskInstanceAnomaly` ORM rows and the FastAPI `test_client`.
+  * `airflow-core/src/airflow/ui/src/pages/AnomalyDashboard/AnomalyDashboard.test.tsx`: Vitest/React Testing Library smoke test for the **Anomaly dashboard** page (layout, copy via in-memory i18n, empty state).
+
+## 4.2 Manual End-To-End Testing Guide
+
+In order to run manual end-to-end testing, one must follow these steps:
+* Run airflow with example dags enabled, via `breeze start-airflow -e`
+* If testing through the UI:
+  * Open the UI, then navigate to the sample dag of interest.
+  * Run the dag with runtimes designated, in order to trigger the airflow anomaly detection algorithm of interest.
+  * Click through the UI to test the desired functionality
+* If testing through the CLI:
+  * Execute the dag of interest via `airflow dags trigger example_anomaly_detection` (or whatever the name of the test dag)
+  * If you wish to reset the metadata database, run `airflow db reset`
+  * If you wish to examine the metadata database, run `airflow db shell`, then query via commands like `select * from task_instance_anomaly;`
+
+## 4.3 Continuous Integration Guide
+
+Every pull request to the `anomaly-dev` branch triggers the workflow found in `.github/workflows/ci-anomaly.yml`, which kicks off a set of four checks.  In order to merge the pull request, all four of these checks should be passing.  To navigate to the checks, one can select the `Checks` tab of the pull request, as seen below.
+
+<img width="500" alt="image" src="https://github.com/user-attachments/assets/36cd17ba-c24f-4d4a-a382-d2c0a225d9fd" />
+
+This should display a menu with all four checks, with status indicators showing whether they are still running, have completed successfully, or have failed.  In the example below, the `Prek checks` and `Backend tests` completed successfully, with failures for `Task SDK tests` and `UI tests`.
+
+<img width="500" alt="image" src="https://github.com/user-attachments/assets/b6bdd307-0a37-44be-a2ea-2556f3894307" />
+
+Selecting the `Task SDK tests` check takes me to the log file for the failing item.  Note that in this case, the tests failed because the line and branch coverage was below the required threshold.  Testing failures or unexpected errors would also be shown in the logs here, and would need to be debugged accordingly.
+
+<img width="500" alt="image" src="https://github.com/user-attachments/assets/21bc963d-9bba-46fa-bc07-2e87e27301ae" />
+
+Since this is a coverage issue, it could be helpful to look at the test coverage report, which can be found in the workflow artifacts.  Moving back to the `Checks` tab, the top of the screen shows an `Artifacts` button, which can be selected to download coverage reports for backend, task-sdk, or UI accordingly.
+
+<img src="https://github.com/user-attachments/assets/ef48b0c8-f2ba-4e9b-b2c4-dab599e44f10" alt="drawing" width="500"/>
+
+
+# 5. Deployment
 TODO: describe this
 
-# 5 Deployment
-TODO: describe this
-
-# 6 Developer Workflow
+# 6. Developer Workflow
 TODO: describe style guide, etc.

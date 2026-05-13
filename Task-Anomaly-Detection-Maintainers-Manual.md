@@ -50,7 +50,11 @@ sequenceDiagram
 ## Class Diagrams
 TODO: make these
 
-## Persistence & Migrations
+## Task SDK
+
+## Backend API
+
+### Persistence & Migrations
 
 # Final UI Designs
 

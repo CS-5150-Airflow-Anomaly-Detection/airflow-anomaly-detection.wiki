@@ -1,10 +1,10 @@
-# System Design
+# 1 System Design
 
-## Requirements
+## 1.1 Requirements
 
 TODO: Add these
 
-## Sequence Diagram
+## 1.2 Sequence Diagram
 
 This sequence shows how **task-instance anomaly detection** runs after a successful task: the worker invokes **`AnomalyDetector`** as an **`on_success_callback`**, builds a runtime window from the current TI and prior successful TIs via **`get_previous_ti`**, runs the configured **algorithm** (e.g. `ThresholdAnomaly`) to produce an **`AnomalyResult`**, and sends a **`RecordTaskAnomaly`** message through **supervisor comms** to the **execution API** (`PUT …/task-instances/{id}/anomaly`), which persists **`TaskInstanceAnomaly`** rows in the metadata database. The **Core API** (`GET /task_instance_anomaly`) and **UI** read those rows later for dashboards and Dag views. Branches mark early exits when context, history, or comms are unavailable.
 
@@ -62,11 +62,11 @@ sequenceDiagram
     CoreAPI-->>UI: TaskInstanceAnomalyCollectionResponse
 ```
 
-## Class Diagrams
+## 1.3 Class Diagrams
 
 Anomaly detection logic is implemented in **`task-sdk/src/airflow/sdk/definitions/anomaly_detection.py`**.  The `AnomalyDetector` gets attached to a task instance as an `on_success_callback`, then gets called by the task executor upon successful task completion.  The `AnomalyDetector` calls its algorithm, passing in a list of runtimes.  The class diagrams for these types are listed below.
 
-### Maintainers manual (loose interface)
+### 1.3.1 Anomaly Detection SDK
 
 Anomaly algorithms are intentionally **not** tied to a single base class. `AnomalyDetector` accepts any object that behaves like **`algorithm(runtimes) -> AnomalyResult`**, where `runtimes` is a `list[float]` of durations (historical successful runs plus the current run, newest last). Built-ins (`ThresholdAnomaly`, `AlwaysAnomaly`, etc.) are small callables with `__call__`; custom code can be a class instance or a plain function. The contract is **documented + duck-typed** at runtime; if you later decide to tighten typing, prefer a **`typing.Protocol`** over forcing inheritance so worker code and user DAGs stay decoupled. Anything that violates the shape (wrong return type, mutating inputs in surprising ways) should be caught by tests and runtime logs when `AnomalyDetector.__call__` runs after a successful task.
 
@@ -122,7 +122,7 @@ classDiagram
     AnomalyDetector ..> AnomalyResult : via algorithm
 ```
 
-### Metadata Database Persisted Anomaly Row
+### 1.3.2 Metadata Database Persisted Anomaly Row
 
 The ORM model lives in **`airflow-core/src/airflow/models/task_instance_anomaly`**.  Writes go through **`record_task_instance_anomaly(...)`** from the execution API after the worker emits **`RecordTaskAnomaly`** (see the sequence diagram).
 
@@ -151,7 +151,7 @@ classDiagram
     note for TaskInstanceAnomaly "Table task_instance_anomaly. Unique on dag_id, run_id, task_id, map_index, try_number."
 ```
 
-# Code Summary
+# 2 Code Summary
 
 | **File** | **Component** | **Description** |
 | --- | --- | --- |
@@ -163,19 +163,19 @@ classDiagram
 TODO: @Oceana include the primary UI files changed.
 TODO: @David add descriptions for backend files.
 
-## Task SDK
+## 2.1 Task SDK
 
-## Backend API
+## 2.2 Backend API
 
-### Persistence & Migrations
+### 2.2.1 Persistence & Migrations
 
-# Final UI Designs
+# 3 Final UI Designs
 
-# Testing
+# 4 Testing
 TODO: describe this
 
-# Deployment
+# 5 Deployment
 TODO: describe this
 
-# Developer Workflow
+# 6 Developer Workflow
 TODO: describe style guide, etc.

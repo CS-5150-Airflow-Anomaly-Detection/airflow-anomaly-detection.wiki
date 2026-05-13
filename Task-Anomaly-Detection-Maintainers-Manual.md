@@ -6,7 +6,7 @@ TODO: Add these
 
 ## Sequence Diagram
 
-* [ ] TODO: update to match current schema
+This sequence shows how **task-instance anomaly detection** runs after a successful task: the worker invokes **`AnomalyDetector`** as an **`on_success_callback`**, builds a runtime window from the current TI and prior successful TIs via **`get_previous_ti`**, runs the configured **algorithm** (e.g. `ThresholdAnomaly`) to produce an **`AnomalyResult`**, and sends a **`RecordTaskAnomaly`** message through **supervisor comms** to the **execution API** (`PUT …/task-instances/{id}/anomaly`), which persists **`TaskInstanceAnomaly`** rows in the metadata database. The **Core API** (`GET /task_instance_anomaly`) and **UI** read those rows later for dashboards and Dag views. Branches mark early exits when context, history, or comms are unavailable.
 
 ```mermaid
 sequenceDiagram

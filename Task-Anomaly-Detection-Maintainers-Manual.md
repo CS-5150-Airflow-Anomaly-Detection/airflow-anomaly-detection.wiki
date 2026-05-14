@@ -254,8 +254,8 @@ Clone the repository and install the project in editable mode. This ensures that
 
 ```bash
 # Clone the fork
-git clone [https://github.com/](https://github.com/)[your-org]/airflow-anomaly-detector.git
-cd airflow-anomaly-detector
+git clone https://github.com/CS-5150-Airflow-Anomaly-Detection/airflow-anomaly-detection.git
+cd airflow-anomaly-detection
 
 # (Optional) Create a virtual environment
 python -m venv .venv
@@ -263,6 +263,26 @@ source .venv/bin/activate
 
 # Install the Airflow package locally
 pip install -e ".[devel]"
+
+## 5.3 Database Initialization
+This fork introduces a new table, task_instance_anomaly. You must initialize the metadata database to create this schema.
+
+If you are using a local standalone instance:
+```bash
+airflow db init
+airflow db upgrade
+
+If you are using Breeze, the migrations are handled during the container startup, but you can force a reset if the table is missing:
+
+```bash
+# Reset the DB to ensure all custom tables are created
+breeze db-reset
+
+## 5.4 Running the Environment
+To run the full suite (Webserver, Scheduler, and Worker) with the anomaly detection features enabled:
+```bash
+# The -e flag loads the example dags including our anomaly examples
+breeze start-airflow -e
 
 # 6. Developer Workflow
 TODO: describe style guide, etc.

@@ -183,6 +183,48 @@ TODO: @David add descriptions for backend files.
 
 # 3. Final UI Designs
 
+## 3.1 UI Surfaces and Component Mapping
+
+The table below lists every anomaly-related UI surface along with the component that renders it, the data hook it consumes, and any reuse notes. When adding a new anomaly view, prefer reusing the existing hooks and badge over introducing parallel ones.
+
+| Surface | Rendering component | Data hook | Notes |
+| --- | --- | --- | --- |
+| DAG list warning triangle | `pages/DagsList/DagCard.tsx` + `components/DagRunInfo.tsx` | `useTaskInstanceAnomalyServiceGetTaskInstanceAnomalies` (filtered by `dag_id`) | The triangle is a standalone icon, **not** the `TaskInstanceAnomalyIndicator` badge. Clicking it routes to `/dags/:dagId/anomalies`. |
+| DAG Anomalies tab | `pages/Dag/Anomalies/Anomalies.tsx` | Same hook + `useTaskServiceGetTasks` | Aggregates multiple anomaly rows into a per-task status table. Task names link to the task-level tab. |
+| Task Anomalies tab | `pages/Task/TaskAnomalies.tsx` | Same hook (filtered by `dag_id` + `task_id`) | Rendered via `DataTable`; URL state managed by `useTableURLState`. |
+| Grid view triangle | `layouts/Details/Grid/Grid.tsx`, `GridTI.tsx`, `TaskInstancesColumn.tsx` | Same hook (filtered by `dag_id` + `run_id`) | Rendered per cell; hover tooltip shows detector and reason. |
+| Graph view node badge | `layouts/Details/Graph/Graph.tsx`, `components/Graph/TaskNode.tsx` | Same hook; an anomalous `(run_id, task_id, map_index)` key set is built on the client | The `isAnomalous` flag is threaded through `reactflowUtils.ts` to the node props. The badge reuses the `TaskInstanceAnomalyIndicator` style. |
+| Task Instances table badge | `pages/TaskInstances/TaskInstances.tsx` | Same hook | Reuses `TaskInstanceAnomalyIndicator` directly. |
+| Task Instance Details state row badge | `pages/TaskInstance/Details.tsx` | Same hook | Reuses `TaskInstanceAnomalyIndicator` directly. |
+
+## 3.2 Routing Structure
+
+All anomaly-related routes are registered in `airflow-core/src/airflow/ui/src/router.tsx`.
+
+```mermaid
+flowchart TD
+    A["/"] --> B["/dags"]
+    B --> C["/dags/:dagId"]
+    C --> C1["/dags/:dagId/anomalies<br/>→ Dag/Anomalies/Anomalies.tsx"]
+    C --> D["/dags/:dagId/tasks/:taskId"]
+    D --> D1["/dags/:dagId/tasks/:taskId/task_anomalies<br/>→ Task/TaskAnomalies.tsx"]
+    D --> E["/dags/:dagId/tasks/:taskId/mapped/:mapIndex"]
+    E --> E1["/.../mapped/:mapIndex/task_anomalies<br/>→ Task/TaskAnomalies.tsx"]
+```
+
+When adding a new view, register it in `router.tsx` at the appropriate level. DAG-level views are tabbed through `Dag/Dag.tsx`; task-level views are tabbed through `Task/Task.tsx`.
+
+## 3.3 Design Conventions
+
+Follow these conventions when extending the anomaly UI to keep the surface consistent and reduce maintenance overhead:
+
+- **One badge for anomaly status.** Use `components/TaskInstanceAnomalyIndicator.tsx` (red pill + `FiAlertTriangle` + "Anomaly" label) for any anomaly indicator. Do not introduce a parallel style. The plain triangle on the DAG list is the exception, which is an entry-point affordance, not a status badge.
+- **Always go through the generated hook.** All anomaly data should be fetched via `useTaskInstanceAnomalyServiceGetTaskInstanceAnomalies`. Do not call `fetch` directly or bypass TanStack Query. Filter on the client (by `dag_id` / `run_id` / `task_id`) rather than introducing per-view endpoints.
+- **All copy goes through i18n.** Every user-visible string (badge label, tooltip, tab title, column header, empty state) must use `react-i18next` via `useTranslation`. Add keys to `public/i18n/locales/en/*.json`. Do not hard-code English.
+- **Route naming.** DAG-level routes use `anomalies`; task-level routes use `task_anomalies` (snake_case, matching existing Airflow route conventions).
+- **Accessibility.** The badge must carry an `aria-label` (see `taskInstance.anomalyBadgeAria`). Anomaly state must not be conveyed by color alone. Always pair it with the icon and a tooltip.
+- **Tooltips.** Use `src/components/BasicTooltip` rather than Chakra's `Tooltip` directly, to stay consistent with the rest of the UI.
+
 # 4. Testing
 
 ## 4.1 Testing Overview

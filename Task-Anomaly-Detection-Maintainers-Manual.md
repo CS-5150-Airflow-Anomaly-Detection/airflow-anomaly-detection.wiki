@@ -163,10 +163,16 @@ classDiagram
 | `airflow-core/src/airflow/example_dags/example_multiple_anomaly_detectors.py` | Example Dag | multiple tasks with different detectors for more rigorous testing |
 | `‎.github/workflows/ci-anomaly.yml` | Continuous Integration | CI workflow for anomaly detection feature, including prek, backend, task-sdk, and frontend tests |
 | `.github/anomaly-ci/` | Continuous Integration | Folder containing utilities used by the `ci-anomaly.yml` workflow |
+| `components/TaskInstanceAnomalyIndicator.tsx` | Frontend | Reusable red "Anomaly" badge linking to the logs page|
+| `pages/Dag/Anomalies/Anomalies.tsx` | Frontend | DAG-level Anomalies tab; per-task status table with links into Task Anomalies|
+| `pages/Task/TaskAnomalies.tsx` | Frontend | Task-level Task Anomalies tab |
+| `pages/DagsList/DagCard.tsx`| Frontend | DAG list warning-triangle indicator; clicking it routes to the DAG's Anomalies tab|
+| `pages/TaskInstances/TaskInstances.tsx`| Frontend | Render the anomaly badge inline in the Task Instances table and details state row|
+| `layouts/Details/Graph/Graph.tsx` | Frontend | Fetch anomalies for the current run and render the badge on anomalous task nodes in the Graph view|
+| `layouts/Details/Grid/Grid.tsx` | Frontend | Per-cell anomaly triangle and hover tooltip in the DAG grid view|
+| `router.tsx` | Frontend | Routes for the new anomaly pages|
 
 
-
-TODO: @Oceana include the primary UI files changed.
 TODO: @David add descriptions for backend files.
 
 ## 2.1 Task SDK

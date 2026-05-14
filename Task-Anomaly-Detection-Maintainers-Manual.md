@@ -186,7 +186,7 @@ Component | Line | Branch | Reason
 -- | -- | -- | --
 Task SDK | 90% | 90% | Deterministic library code with few integrations; contains core algorithm logic, which should be thoroughly tested
 Backend | 80% | 60% | Backend logic has more conditionals / edge cases, making branch coverage harder; still feasible to keep line coverage high for this focused feature
-Frontend | 70% | 50% | UI coverage is noisier, aiming for meaningful interaction coverage rather than chasing a high percent branch coverage.
+Frontend | 60% | 70% | UI coverage is noisier, aiming for meaningful interaction coverage rather than chasing a high percent line coverage.
 
 As new anomaly-related features get developed, tests should be developed to keep the tests coverage passing the thresholds.
 

@@ -203,7 +203,7 @@ It is integrated into:
 
 * Task Instances tables
 * Task Instance Details pages
-* Grid View
+* DAG Runs and List View
 * Graph View
 
 <img width="469" height="221" alt="Screenshot 2026-05-14 at 3 45 43 PM" src="https://github.com/user-attachments/assets/f47438d2-1e07-4cba-8f13-79a8e3dd2937" />

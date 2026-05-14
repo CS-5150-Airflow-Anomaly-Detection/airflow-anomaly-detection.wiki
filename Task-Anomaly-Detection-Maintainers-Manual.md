@@ -239,7 +239,30 @@ Unzipping the downloaded archive, then navigating to the included `index.html` s
 
 
 # 5. Deployment
-TODO: describe this
+This section covers how to get this Airflow fork running on a new local environment. Since this is a development-heavy project, we rely on **Apache Airflow Breeze** to provide a consistent environment.
+
+## 5.1 Prerequisites
+
+Before starting, ensure the following are installed:
+* **Docker Desktop** (with at least 4GB RAM allocated)
+* **Python 3.10+**
+* **uv** or **pip**
+
+## 5.2 Repository Setup
+
+Clone the repository and install the project in editable mode. This ensures that changes to the Task SDK or Core logic are reflected immediately.
+
+```bash
+# Clone the fork
+git clone [https://github.com/](https://github.com/)[your-org]/airflow-anomaly-detector.git
+cd airflow-anomaly-detector
+
+# (Optional) Create a virtual environment
+python -m venv .venv
+source .venv/bin/activate
+
+# Install the Airflow package locally
+pip install -e ".[devel]"
 
 # 6. Developer Workflow
 TODO: describe style guide, etc.

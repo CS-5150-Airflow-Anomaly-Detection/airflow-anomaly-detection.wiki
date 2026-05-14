@@ -2,13 +2,145 @@
 
 The new Airflow Task Anomaly Detection feature adds the capability to monitor task runtimes, comparing them to previous task instance runtimes, and report anomalies when the newly finished task runtime is unexpected or anomalous.  Detectors get attached to tasks when the tasks are defined in a Dag File, and make it easy to choose between pre-built detector algorithms, or implementing a custom algorithm.  The Airflow user interface makes it easy to see when task instances are anomalous, with convenient views for understanding why.
 
-# 2. Dag File Interface
+# 2. DAG File Interface
 
 ## 2.1 Attaching an Anomaly Detector to a Task
 
-## 2.2 Existing Anomaly Detection Algorithms
+An `AnomalyDetector` is attached to a task via the `on_success_callback` parameter. It runs after each successful task instance, collects historical runtimes, and reports anomalies.
+
+**Parameters:**
+
+- `min_runs` -- minimum total runtimes (historical + current) required before detection runs. Skips silently if not met.
+- `max_runs` -- maximum number of historical runs to consider. Older runs are discarded.
+- `algorithm` -- the detection algorithm to use. Defaults to `AlwaysAnomaly` if omitted.
+
+**Example:**
+
+```python
+from airflow.sdk import DAG, AnomalyDetector, ThresholdAnomaly, task
+
+api_latency_detector = AnomalyDetector(
+    min_runs=2,
+    max_runs=4,
+    algorithm=ThresholdAnomaly(max_runtime=1.0),
+)
+
+@task(
+    task_id="check_api_latency",
+    on_success_callback=api_latency_detector,
+)
+def check_api_latency(n_seconds: float) -> float:
+    ...
+```
+
+## 2.2 Built-in Anomaly Detection Algorithms
+
+All algorithms are imported from `airflow.sdk`.
+
+### `ThresholdAnomaly(min_runtime=None, max_runtime=None)`
+
+Flags runtimes outside a fixed `[min_runtime, max_runtime]` window. Either bound can be omitted to leave that direction unbounded. If `min_runtime > max_runtime`, every runtime is flagged.
+
+**Example:** Flag API check tasks that exceed 1 second.
+
+```python
+from airflow.sdk import AnomalyDetector, ThresholdAnomaly
+
+api_latency_detector = AnomalyDetector(
+    min_runs=2,
+    max_runs=4,
+    algorithm=ThresholdAnomaly(max_runtime=1.0),
+)
+```
+
+### `ZScoreAnomaly(z_threshold=3.0)`
+
+Flags runtimes more than `z_threshold` standard deviations from the historical mean. Requires at least 3 total runs (`min_runs >= 3`). `z_threshold` must be > 0.
+
+**Example:** Flag ETL tasks whose runtime is a statistical outlier compared to recent history.
+
+```python
+from airflow.sdk import AnomalyDetector, ZScoreAnomaly
+
+etl_runtime_detector = AnomalyDetector(
+    min_runs=5,
+    max_runs=20,
+    algorithm=ZScoreAnomaly(z_threshold=2.5),
+)
+```
+
+### `MovingAverageAnomaly(min_ratio=0.5, max_ratio=1.5)`
+
+Flags runtimes outside `[moving_avg * min_ratio, moving_avg * max_ratio]`. `min_ratio` must be between 0 and 1 (exclusive); `max_ratio` must be > 1. Requires at least 2 total runs (`min_runs >= 2`).
+
+**Example:** Flag report tasks whose runtime strays far from the recent trend.
+
+```python
+from airflow.sdk import AnomalyDetector, MovingAverageAnomaly
+
+report_runtime_detector = AnomalyDetector(
+    min_runs=3,
+    max_runs=6,
+    algorithm=MovingAverageAnomaly(min_ratio=0.5, max_ratio=1.75),
+)
+```
+
+### `AlwaysAnomaly()`
+
+Flags every runtime as anomalous. Useful for testing detector wiring.
+
+```python
+from airflow.sdk import AnomalyDetector, AlwaysAnomaly
+
+test_detector = AnomalyDetector(
+    min_runs=1,
+    max_runs=10,
+    algorithm=AlwaysAnomaly(),
+)
+```
 
 ## 2.3 Building Custom Anomaly Detection Algorithms
+
+Any callable with the signature `(runtimes: list[float]) -> AnomalyResult` works as an algorithm. `runtimes` is ordered oldest-first, so `runtimes[-1]` is the current run.
+
+### `AnomalyResult`
+
+```python
+AnomalyResult(is_anomaly: bool, message: str = "", details: dict | None = None)
+```
+
+- `is_anomaly` -- whether to flag this runtime.
+- `message` -- human-readable reason shown in the UI.
+- `details` -- optional structured fields included in logs.
+
+**Example:** Flag a task instance whenever the detector has seen an even number of total runtimes.
+
+```python
+from airflow.sdk import AnomalyDetector, AnomalyResult
+
+class EvenRunCountAnomaly:
+    """Flag a task instance when the detector receives an even number of runtimes."""
+
+    def __call__(self, runtimes: list[float]) -> AnomalyResult:
+        run_count = len(runtimes)
+        is_anomaly = run_count % 2 == 0
+        details = {
+            "run_count": run_count,
+            "current_runtime": runtimes[-1],
+        }
+        message = (
+            "Even number of runtimes observed."
+            if is_anomaly
+            else "Odd number of runtimes observed."
+        )
+        return AnomalyResult(is_anomaly, message, details=details)
+
+even_run_count_detector = AnomalyDetector(
+    min_runs=1,
+    max_runs=8,
+    algorithm=EvenRunCountAnomaly(),
+)
+```
 
 # 3. User Interface
 

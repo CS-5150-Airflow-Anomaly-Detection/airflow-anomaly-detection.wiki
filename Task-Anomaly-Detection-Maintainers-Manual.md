@@ -280,6 +280,11 @@ This file defines the FastAPI router and endpoints for accessing task instance a
 `run_id`: Filter by a specific DagRun.
 Results are ordered by `start_date` in descending order.
 
+### `airflow-core/src/airflow/models/task_instance_anomaly.py`
+This file defines the SQLAlchemy database model and persistence helper function for storing task runtime anomalies.
+`TaskInstanceAnomaly` - The primary ORM model mapped to the task_instance_anomaly database table. It tracks the definitive evaluation results for a single task execution attempt.
+`record_task_instance_anomaly()` - A transactional utility function used to perform an upsert operation for an anomaly event. It is called from task-sdk via a `COMMS` channel
+
 # 3. Final UI Designs
 
 ## 3.1 UI Surfaces and Component Mapping

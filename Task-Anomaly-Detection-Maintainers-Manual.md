@@ -194,9 +194,9 @@ classDiagram
 | **File** | **Component** | **Description** |
 | --- | --- | --- |
 | `task-sdk/src/airflow/sdk/definitions/anomaly_detection.py` | Task-SDK | Contains class definition for AnomalyDetector, as well as anomaly detection algorithms and evaluation logic. |
-| `airflow-core/src/airflow/models/task_instance_anomaly.py` | Backend | DESCRIPTION |
-| `airflow-core/src/airflow/api_fastapi/core_api/routes/public/task_instance_anomaly.py` | Backend |DESCRIPTION |
-| `airflow-core/src/airflow/api_fastapi/core_api/datamodels/task_instance_anomaly.py` | Backend |DESCRIPTION |
+| `airflow-core/src/airflow/models/task_instance_anomaly.py` | Backend | ORM model corresponding to anomaly entries in database |
+| `airflow-core/src/airflow/api_fastapi/core_api/routes/public/task_instance_anomaly.py` | Backend | Route performing database query and responding with anomaly data to frontend |
+| `airflow-core/src/airflow/api_fastapi/core_api/datamodels/task_instance_anomaly.py` | Backend | Response model to be returned by corresponding route |
 | `airflow-core/src/airflow/example_dags/example_anomaly_detection.py` | Example Dag | simple detector with user-inputted runtimes |
 | `airflow-core/src/airflow/example_dags/example_multiple_anomaly_detectors.py` | Example Dag | multiple tasks with different detectors for more rigorous testing |
 | `‎.github/workflows/ci-anomaly.yml` | Continuous Integration | CI workflow for anomaly detection feature, including prek, backend, task-sdk, and frontend tests |

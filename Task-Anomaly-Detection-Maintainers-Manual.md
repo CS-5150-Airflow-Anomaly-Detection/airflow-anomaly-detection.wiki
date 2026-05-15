@@ -387,10 +387,12 @@ This section covers how to get this Airflow fork running on a new local environm
 
 Before starting, ensure the following are installed:
 * **Docker Desktop**
-* **Ubuntu**(with uv or pip installed)
+* **Ubuntu 22.04**(for Windows)
+* **4GB RAM, 40GB disk space, and at least 2 CPU cores**
 
 ## 5.2 Installing Dependencies
 
+**Window User**
 Inside your WSL Ubuntu shell, update your package manager and install the core build tools, Python packages, and database libraries required by Airflow:
 
 ```bash
@@ -410,6 +412,18 @@ sudo apt install -y libssl-dev libffi-dev zlib1g-dev libbz2-dev liblzma-dev libr
 
 # Kerberos security dependencies
 sudo apt install -y libkrb5-dev krb5-config
+```
+
+**Mac User**
+```bash
+# Update Homebrew
+brew update
+
+# Install core tools and Python
+brew install git python@3.10
+
+# Install database and security dependencies required by Airflow
+brew install openssl readline sqlite3 xz zlib pkg-config libpq mysql-client krb5
 ```
 
 ## 5.3 Development Tools Setup

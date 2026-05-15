@@ -40,7 +40,7 @@ These items were explored or discussed during development but were not implement
 
 - **Multiple anomaly detectors per task**: The team investigated this during Sprint 3 and determined that the `on_success_callback` parameter already accepts a list, so the backend is largely prepared. The remaining work is on the UI and persistence side: the `task_instance_anomaly` table and frontend would need to support and visually distinguish multiple detector results for the same task instance. This was deprioritized in favor of documentation and testing, but could be picked up with relatively low backend effort.
 - **Pre-completion anomaly detection for long-running tasks**: In the context of ML training workflows, where detecting an anomalous runtime before the task finishes could save significant compute or token cost. This is not feasible under the current architecture, which triggers detection via the `on_success_callback` hook (meaning the task must complete before any evaluation occurs). Supporting this would require identifying or creating a different execution lifecycle hook, such as a periodic heartbeat or a duration-based interrupt, that fires while the task is still running.
-- **Stateful anomaly detection algorithms**: The current algorithm interface is stateless; each invocation receives a flat list of historical runtimes with no access to its own prior outputs. For use cases like adaptive thresholds or exponentially weighted moving averages, algorithms would benefit from being able to read back state they persisted on previous runs. The `details` field on `AnomalyResult` is already written to the database, so the storage mechanism exists, but there is currently no SDK-safe API to retrieve prior anomaly results during evaluation. Supporting this would require a new retrieval path through the supervisor comms layer and a wider algorithm signature.
+- **Stateful anomaly detection algorithms**: The current algorithm interface is stateless; each invocation receives a flat list of historical runtimes with no access to its own prior outputs. For use cases like adaptive thresholds or exponentially weighted moving averages, algorithms would benefit from being able to read back state they persisted on previous runs. The `details` field on `AnomalyResult` is already populated by algorithms for logging purposes, but is not currently persisted to the database or included in the `RecordTaskAnomaly` comms message. Supporting this would require adding a `details` column to the `task_instance_anomaly` table, including it in the `RecordTaskAnomaly` message and execution API endpoint, and exposing a retrieval path back through the supervisor comms layer so the `AnomalyDetector` can fetch prior results during evaluation. The algorithm signature would also need to be widened to accept prior state.
 
 ## 1.2 Sequence Diagram
 
@@ -214,6 +214,62 @@ classDiagram
 TODO: @David add descriptions for backend files.
 
 ## 2.1 Task SDK
+
+The task-sdk is where anomaly detection evaluation logic lives. This was a deliberate architectural choice, because by keeping algorithm execution in the SDK instead of airflow-core, users can define custom anomaly detection algorithms directly in their DAG files without needing to serialize them across process boundaries. The tradeoff is that historical runtime retrieval uses the SDK-safe `get_previous_ti()` path rather than direct database queries.
+
+### `task-sdk/src/airflow/sdk/definitions/anomaly_detection.py`
+
+This is the primary file for the anomaly detection feature in the task-sdk. It contains all user-facing classes and algorithms.
+
+**`AnomalyResult`** - A data model returned by every algorithm invocation. Fields:
+- `is_anomaly: bool` - whether the current runtime is flagged.
+- `message: str` - human-readable reason, surfaced in the UI and task logs.
+- `details: dict | None` - optional structured context for richer logging. Algorithms can populate this with arbitrary key-value pairs (e.g. computed z-score, threshold values). *Used for task-level logging only & not persisted to the database*.
+
+**`AnomalyDetector`** - The main class that DAG authors instantiate and attach to tasks via `on_success_callback`. Constructor parameters:
+- `min_runs: int` - minimum total runtimes (historical + current) required before detection runs. If not met, detection is skipped with a log message.
+- `max_runs: int` - maximum number of historical runs to retrieve. Older runs beyond this window are not fetched.
+- `algorithm` - a callable matching `(runtimes: list[float]) -> AnomalyResult`. Defaults to `AlwaysAnomaly` if omitted.
+
+When called (`__call__(self, context)`), the detector:
+1. Reads `dag_id`, `run_id`, `task_id`, `map_index`, `try_number`, `start_date`, and `end_date` from the task instance context.
+2. Computes `current_duration` from `end_date - start_date`.
+3. Calls `_get_historical_runtimes()`, which loops over `get_previous_ti()` calls (filtered to `state=SUCCESS` and matching `map_index`) up to `max_runs` times, collecting prior durations.
+4. Builds `runtimes = historical + [current_duration]` (newest last).
+5. If `len(runtimes) < min_runs`, skips detection and logs accordingly.
+6. Otherwise, calls `self.algorithm(runtimes)` to produce an `AnomalyResult`.
+7. Logs the result with structured markers for detection start, skip, or completion.
+8. If supervisor comms are available, sends a `RecordTaskAnomaly` message to persist the result.
+
+**Built-in algorithms:**
+
+- `AlwaysAnomaly()` - flags every runtime. Used for testing detector wiring.
+- `ThresholdAnomaly(min_runtime=None, max_runtime=None)` - flags runtimes outside a fixed `[min_runtime, max_runtime]` window. Either bound can be `None`. If `min_runtime > max_runtime`, every runtime is flagged.
+- `ZScoreAnomaly(z_threshold=3.0)` - flags runtimes more than `z_threshold` standard deviations from the historical mean. Requires `min_runs >= 3`. `z_threshold` must be > 0.
+- `MovingAverageAnomaly(min_ratio=0.5, max_ratio=1.5)` - flags runtimes outside `[moving_avg * min_ratio, moving_avg * max_ratio]`. `min_ratio` must be between 0 and 1 exclusive; `max_ratio` must be > 1. Requires `min_runs >= 2`.
+
+**Custom algorithms:** Any callable or class with a `__call__` method matching `(runtimes: list[float]) -> AnomalyResult` can be passed as the `algorithm` parameter. This is how users define their own detection logic directly in DAG files without modifying SDK source code.
+
+### Additional Files
+
+**`task-sdk/src/airflow/sdk/__init__.py` and `__init__.pyi`** export the anomaly detection classes so that users can import them directly from `airflow.sdk`. `__init__.py` contains the runtime imports and `__init__.pyi` provides the corresponding type stubs for IDE support. Any new built-in algorithm added to `anomaly_detection.py` must also be registered in both of these files to be importable from `airflow.sdk`.
+
+**`task-sdk/tests/task_sdk/definitions/test_anomaly_detection.py`** contains unit tests for anomaly logic in the task-sdk. Tests use mocks to avoid actual dagruns. Enforced at 90% line and 90% branch coverage by the CI workflow.
+
+Three files handle the flow of anomaly results from the SDK to the database. The `AnomalyDetector` sends a message, the supervisor forwards it to the execution API, and the API persists it. No response is returned to the task process, and errors are logged by the supervisor but do not propagate back to the task.
+
+**`task-sdk/src/airflow/sdk/execution_time/comms.py`** defines `RecordTaskAnomaly`, a `BaseModel` message carrying `dag_id`, `run_id`, `task_id`, `map_index`, `try_number`, `is_anomalous`, `detector_name`, `reason`, `historic_runs_count`, and `used_equal_map_index`. It is registered in the `ToSupervisor` tagged union (discriminated on the `type` field), which is how the supervisor knows how to decode it. Any new message type sent from the task process to the supervisor must be added to this union.
+
+**`task-sdk/src/airflow/sdk/execution_time/supervisor.py`** receives the decoded `RecordTaskAnomaly` message in `ActivitySubprocess._handle_request()` and forwards it to the client by calling `self.client.task_instances.record_anomaly()` with the message payload (excluding the `type` discriminator). The supervisor imports `RecordTaskAnomaly` from comms alongside all other message types it handles.
+
+**`task-sdk/src/airflow/sdk/api/client.py`** contains `TaskInstanceOperations.record_anomaly()`, which issues a `PUT` request to the execution API at `task-instances/{task_instance_id}/anomaly` with the serialized anomaly data.
+
+### Architectural Constraints
+
+- **No direct DB access from the SDK.** The task-sdk runs in the worker process and cannot query the metadata database. All historical data retrieval goes through `get_previous_ti()` (one task instance at a time), and all writes go through the supervisor comms to the execution API.
+- **Algorithm evaluation is synchronous.** Detection runs inline within the `on_success_callback` after task completion. For simple algorithms this is negligible overhead, but computationally expensive custom algorithms could delay the callback return. The `max_runs` parameter bounds the retrieval cost.
+- **Anomaly recording is fire-and-forget.** The `RecordTaskAnomaly` message is sent to the supervisor but no response is awaited. Errors in persistence are logged by the supervisor but do not affect the task's final state.
+- **`details` is not persisted.** The `AnomalyResult.details` dict is used for structured logging within the task process only. It is not included in `RecordTaskAnomaly` and does not reach the database. See the Future Improvements section in Section 1.1 for discussion of how this could be extended to support stateful algorithms.
 
 ## 2.2 Backend API
 

@@ -280,8 +280,6 @@ This file defines the FastAPI router and endpoints for accessing task instance a
 `run_id`: Filter by a specific DagRun.
 Results are ordered by `start_date` in descending order.
 
-### 2.2.1 Persistence & Migrations
-
 # 3. Final UI Designs
 
 ## 3.1 UI Surfaces and Component Mapping

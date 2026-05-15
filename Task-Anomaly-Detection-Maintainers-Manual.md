@@ -2,7 +2,45 @@
 
 ## 1.1 Requirements
 
-TODO: Add these
+This section maps the original functional and non-functional requirements from the project plan to the delivered implementation. All requirements listed below were fully satisfied as of the final delivery. Maintainers should use this as a reference for understanding the intended scope and behavior of the feature.
+
+### Functional Requirements
+
+| Requirement | Implementation Notes |
+|-------------|---------------------|
+| The system must continuously track historical task runtime performance across DAG runs. | Historical runtimes are retrieved per-task via `get_previous_ti()` in the task-sdk. The `max_runs` parameter on `AnomalyDetector` bounds how many prior runs are considered. Runtimes are not pre-aggregated; they are fetched on each task success callback. |
+| The system must evaluate completed task executions against historical baselines. | Evaluation happens in the task-sdk's `AnomalyDetector.__call__()` method, triggered by the `on_success_callback` hook after a task instance completes successfully. |
+| The system must trigger anomaly-related actions only when an execution is classified as anomalous. | Non-anomalous results are logged but not persisted to the `task_instance_anomaly` table. Only anomalous results are written via the execution API (`PUT .../task-instances/{id}/anomaly`). Detection is also skipped entirely when `min_runs` is not met. |
+| The system must support multiple anomaly detection algorithms operating on runtime time series. | Four built-in algorithms ship with the SDK: `AlwaysAnomaly`, `ThresholdAnomaly`, `ZScoreAnomaly`, and `MovingAverageAnomaly`. Users can also pass custom callable algorithms `(runtimes: list[float]) -> AnomalyResult`. |
+| The system must allow users to select and configure anomaly detection strategies. | Configuration happens in the DAG file via the `AnomalyDetector` constructor, which accepts `min_runs`, `max_runs`, and `algorithm`. Each built-in algorithm exposes its own parameters (e.g. `z_threshold`, `min_ratio`/`max_ratio`, `min_runtime`/`max_runtime`). |
+| The system must persist anomaly metadata for retrieval by the frontend. | Anomaly results are persisted to the `task_instance_anomaly` table in the Airflow metadata database. Fields include `dag_id`, `task_id`, `run_id`, `map_index`, `try_number`, `is_anomalous`, `detector_name`, `reason`, `historical_runs_used`, `use_same_map_index`, `duration`, and `start_date`. |
+| The system must provide clear visual indicators for anomalous task executions in the Airflow UI. | Anomaly indicators appear in the DAG list view (triangle badge), the DAG grid view (cell overlay), the DAG graph view, a dedicated DAG-level Anomalies tab, a task-level Task Anomalies tab, and inline `TaskInstanceAnomalyIndicator` badges in the Task Instances table and Task Instance Details view. |
+
+### Non-Functional Requirements
+
+| Requirement | Implementation Notes |
+|-------------|---------------------|
+| **Performance**: Normal task completions must not incur unnecessary analysis or UI overhead. | Anomaly detection is opt-in per task via `on_success_callback`. Tasks without an attached detector are completely unaffected. UI anomaly data is fetched lazily via REST API calls, not pushed on every page load. |
+| **Reliability**: Anomaly detection must handle sparse or noisy historical data gracefully. | The `min_runs` parameter prevents detection from firing when insufficient history exists. `ZScoreAnomaly` enforces a minimum of 3 runs, and `MovingAverageAnomaly` enforces a minimum of 2. When detection is skipped, a log message is emitted explaining why. |
+| **Usability**: Only anomalous executions should demand user attention. | Non-anomalous task instances show no additional UI elements. Anomaly badges and table entries only appear for flagged instances. |
+| **Maintainability**: Triggering logic and detection algorithms should be modular and extensible. | The algorithm interface is a simple callable `(runtimes: list[float]) -> AnomalyResult`. Adding a new built-in algorithm requires only implementing this interface and registering it as an import in `airflow.sdk`. The `AnomalyDetector` class, algorithm definitions, and result model all live in a single file (`anomaly_detection.py`). |
+| **Backward Compatibility**: Existing DAGs must behave identically unless anomaly detection is enabled. | No changes to the default task lifecycle. The `on_success_callback` parameter already existed in Airflow; anomaly detection simply uses it as a hook. The `task_instance_anomaly` table is additive and does not modify existing schema. |
+
+### Out of Scope
+
+These items were explicitly excluded from the project scope and remain unimplemented:
+
+- Root-cause analysis or correlation with external system metrics (CPU, memory, cluster load)
+- Cross-DAG or cross-task dependency performance analysis
+- Automated remediation actions (e.g. task retries, alerts to external systems)
+
+### Possible Future Improvements
+
+These items were explored or discussed during development but were not implemented due to scope or architectural constraints. They represent natural extensions of the feature for future maintainers.
+
+- **Multiple anomaly detectors per task**: The team investigated this during Sprint 3 and determined that the `on_success_callback` parameter already accepts a list, so the backend is largely prepared. The remaining work is on the UI and persistence side: the `task_instance_anomaly` table and frontend would need to support and visually distinguish multiple detector results for the same task instance. This was deprioritized in favor of documentation and testing, but could be picked up with relatively low backend effort.
+- **Pre-completion anomaly detection for long-running tasks**: In the context of ML training workflows, where detecting an anomalous runtime before the task finishes could save significant compute or token cost. This is not feasible under the current architecture, which triggers detection via the `on_success_callback` hook (meaning the task must complete before any evaluation occurs). Supporting this would require identifying or creating a different execution lifecycle hook, such as a periodic heartbeat or a duration-based interrupt, that fires while the task is still running.
+- **Stateful anomaly detection algorithms**: The current algorithm interface is stateless; each invocation receives a flat list of historical runtimes with no access to its own prior outputs. For use cases like adaptive thresholds or exponentially weighted moving averages, algorithms would benefit from being able to read back state they persisted on previous runs. The `details` field on `AnomalyResult` is already written to the database, so the storage mechanism exists, but there is currently no SDK-safe API to retrieve prior anomaly results during evaluation. Supporting this would require a new retrieval path through the supervisor comms layer and a wider algorithm signature.
 
 ## 1.2 Sequence Diagram
 

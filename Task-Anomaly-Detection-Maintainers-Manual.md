@@ -211,8 +211,6 @@ classDiagram
 | `router.tsx` | Frontend | Routes for the new anomaly pages|
 
 
-TODO: @David add descriptions for backend files.
-
 ## 2.1 Task SDK
 
 The task-sdk is where anomaly detection evaluation logic lives. This was a deliberate architectural choice, because by keeping algorithm execution in the SDK instead of airflow-core, users can define custom anomaly detection algorithms directly in their DAG files without needing to serialize them across process boundaries. The tradeoff is that historical runtime retrieval uses the SDK-safe `get_previous_ti()` path rather than direct database queries.
@@ -272,6 +270,15 @@ Three files handle the flow of anomaly results from the SDK to the database. The
 - **`details` is not persisted.** The `AnomalyResult.details` dict is used for structured logging within the task process only. It is not included in `RecordTaskAnomaly` and does not reach the database. See the Future Improvements section in Section 1.1 for discussion of how this could be extended to support stateful algorithms.
 
 ## 2.2 Backend API
+The backend API handles the retrieval and filtering of task instance anomalies stored in the metadata database. While the detection logic resides in the Task SDK, this API layer provides the interface for the UI and external clients to query the historical record of these anomalies.
+
+### 'airflow-core/src/airflow/api_fastapi/core_api/routes/public/task_instance_anomaly.py'
+This file defines the FastAPI router and endpoints for accessing task instance anomaly data.
+**get_task_instance_anomalies** - The primary GET endpoint for the /task_instance_anomaly prefix. It retrieves a collection of anomaly records based on provided filters. The query supports optional filtering to narrow down results:
+`dag_id`: Filter by a specific DAG.
+`task_id`: Filter by a specific Task within a DAG.
+`run_id`: Filter by a specific DagRun.
+Results are ordered by `start_date` in descending order
 
 ### 2.2.1 Persistence & Migrations
 

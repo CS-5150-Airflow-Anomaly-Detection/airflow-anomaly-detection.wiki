@@ -272,13 +272,13 @@ Three files handle the flow of anomaly results from the SDK to the database. The
 ## 2.2 Backend API
 The backend API handles the retrieval and filtering of task instance anomalies stored in the metadata database. While the detection logic resides in the Task SDK, this API layer provides the interface for the UI and external clients to query the historical record of these anomalies.
 
-### 'airflow-core/src/airflow/api_fastapi/core_api/routes/public/task_instance_anomaly.py'
+### `airflow-core/src/airflow/api_fastapi/core_api/routes/public/task_instance_anomaly.py`
 This file defines the FastAPI router and endpoints for accessing task instance anomaly data.
 **get_task_instance_anomalies** - The primary GET endpoint for the /task_instance_anomaly prefix. It retrieves a collection of anomaly records based on provided filters. The query supports optional filtering to narrow down results:
 `dag_id`: Filter by a specific DAG.
 `task_id`: Filter by a specific Task within a DAG.
 `run_id`: Filter by a specific DagRun.
-Results are ordered by `start_date` in descending order
+Results are ordered by `start_date` in descending order.
 
 ### 2.2.1 Persistence & Migrations
 
@@ -464,4 +464,18 @@ breeze start-airflow -e
 ```
 
 # 6. Developer Workflow
-TODO: describe style guide, etc.
+This section outlines the standard operating procedures for developing, formatting, and testing contributions. To maintain code quality, we rely on a custom Continuous Integration (CI) workflow triggered on pull requests merging into the airflow-dev branch. For a more in-depth approach to the requirements, reference pyproject.toml for Python code and airflow-core/src/airflow/api_fastapi/auth/managers/simple/ui/eslint.config.js for Javascript/Typescript.
+
+## 6.1 Code Formatting and Linting
+**Python (Backend & Task-SDK)**: We use Black for code formatting, standardized to a 110-character line length. For linting, we use Ruff, which is heavily configured to enforce clean imports, semantic variable usage, and specific docstring formats. We also enforce strict static type checking across the codebase using Mypy.
+
+**JavaScript/TypeScript (Frontend)**: We use ESLint running on a modern flat configuration. This pipeline enforces rules for TypeScript, React, Stylistic choices, Unicorn, and Perfectionist (for organized sorting). Prettier is integrated to handle consistent frontend formatting.
+
+## 6.2 Branching Strategy
+To avoid conflicting changes and maintain a clean git history, follow our specific branching model:
+1. The `main` branch is protected and should not be merged with feature branches directly.
+2. The `anomaly-dev` branch contains the latest stable version. Open feature branches from it to start contribution.
+3. Always open a Pull Request for merging into `anomaly-dev` with assigned reviewers once a feature branch is complete.
+
+## 6.3 Development Practices
+Please follow the [Airflow Best Practices](https://airflow.apache.org/docs/apache-airflow/stable/best-practices.html) guide in your specific code changes and DAG handling.

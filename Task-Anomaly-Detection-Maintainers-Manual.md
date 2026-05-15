@@ -386,47 +386,59 @@ This section covers how to get this Airflow fork running on a new local environm
 ## 5.1 Prerequisites
 
 Before starting, ensure the following are installed:
-* **Docker Desktop** (with at least 4GB RAM allocated)
-* **Python 3.10+**
-* **uv** or **pip**
+* **Docker Desktop**
+* **Ubuntu**(with uv or pip installed)
 
-## 5.2 Repository Setup
+## 5.2 Installing Dependencies
 
-Clone the repository and install the project in editable mode. This ensures that changes to the Task SDK or Core logic are reflected immediately.
+Inside your WSL Ubuntu shell, update your package manager and install the core build tools, Python packages, and database libraries required by Airflow:
 
 ```bash
-# Clone the fork
+sudo apt update && sudo apt upgrade -y
+
+# Core build tools and Git
+sudo apt install -y build-essential gcc g++ make pkg-config git
+
+# Python development environment
+sudo apt install -y python3 python3-venv python3-dev python3-pip
+
+# Database system dependencies
+sudo apt install -y libpq-dev default-libmysqlclient-dev sqlite3
+
+# Encryption, compression, and security libraries
+sudo apt install -y libssl-dev libffi-dev zlib1g-dev libbz2-dev liblzma-dev libreadline-dev
+
+# Kerberos security dependencies
+sudo apt install -y libkrb5-dev krb5-config
+```
+
+## 5.3 Development Tools Setup
+Install uv:
+```bash
+curl -LsSf https://astral.sh/uv/install.sh | sh
+```
+Install prek & Git Hooks:
+```bash
+uv tool install prek
+prek install -f
+prek install -f --hook-type pre-push
+```
+
+## 5.4 Repository Setup & Running Breeze
+Clone the repository inside your WSL environment and set up breeze
+```bash
 git clone https://github.com/CS-5150-Airflow-Anomaly-Detection/airflow-anomaly-detection.git
 cd airflow-anomaly-detection
+./scripts/tools/setup_breeze
 
-# (Optional) Create a virtual environment
-python -m venv .venv
-source .venv/bin/activate
+# For IntelliJ IDEA and PyCharm
+uv run dev/ide_setup/setup_idea.py
 
-# Install the Airflow package locally
-pip install -e ".[devel]"
+# For VS Code
+uv run dev/ide_setup/setup_vscode.py
 ```
-
-## 5.3 Database Initialization
-This fork introduces a new table, task_instance_anomaly. You must initialize the metadata database to create this schema.
-
-If you are using a local standalone instance:
+Launch the local Airflow environment via Breeze. The -e flag automatically loads our custom anomaly detection example DAGs for testing:
 ```bash
-airflow db init
-airflow db upgrade
-```
-
-If you are using Breeze, the migrations are handled during the container startup, but you can force a reset if the table is missing:
-
-```bash
-# Reset the DB to ensure all custom tables are created
-breeze db-reset
-```
-
-## 5.4 Running the Environment
-To run the full suite (Webserver, Scheduler, and Worker) with the anomaly detection features enabled:
-```bash
-# The -e flag loads the example dags including our anomaly examples
 breeze start-airflow -e
 ```
 
